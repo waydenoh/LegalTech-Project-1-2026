@@ -3,12 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SG Playbook Contract Reviewer</title>
+  <title>SG Playbook Reviewer</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" href="/icon.png" />
+  <link rel="manifest" href="/manifest.json" />
   <style>
     :root {
       --bg: #141416;
       --surface: #1c1c1f;
       --surface-alt: #232327;
+      --surface-hover: #2c2c32;
       --border: #2e2e33;
       --border-hover: #42424a;
       --text: #f2f2f4;
@@ -25,6 +29,7 @@
       --low-bg: rgba(96, 165, 250, 0.12);
       --pass: #10b981;
       --pass-bg: rgba(16, 185, 129, 0.12);
+      --pass-border: rgba(16, 185, 129, 0.30);
       --radius: 8px;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
@@ -41,23 +46,31 @@
       flex-direction: column;
       overflow: hidden;
       user-select: none;
+      -webkit-font-smoothing: antialiased;
     }
 
     header {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: 12px 20px;
+      padding: 10px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
     }
 
-    .brand { display: flex; align-items: baseline; gap: 12px; }
-    .brand h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-    .brand span { font-size: 12px; color: var(--muted); }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+    .brand-text { display: flex; align-items: baseline; gap: 10px; }
+    .brand-text h1 { margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: -0.01em; }
+    .brand-text span { font-size: 12px; color: var(--muted); }
 
-    .controls { display: flex; align-items: center; gap: 10px; }
+    .controls { display: flex; align-items: center; gap: 8px; }
 
     .status-pill {
       display: inline-flex;
@@ -82,10 +95,11 @@
       background: var(--surface-alt);
       color: var(--text);
       cursor: pointer;
-      transition: background 0.12s, border-color 0.12s;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
     }
-    select:hover, button:hover { border-color: var(--border-hover); background: #2c2c32; }
+    select:hover, button:hover { border-color: var(--border-hover); background: var(--surface-hover); }
     select:focus, button:focus { outline: none; border-color: var(--muted); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
 
     button.primary {
       background: var(--primary);
@@ -93,8 +107,19 @@
       color: var(--primary-text);
       font-weight: 600;
     }
-    button.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
-    button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+
+    button.accent-green {
+      background: var(--pass-bg);
+      border-color: var(--pass-border);
+      color: #6ee7b7;
+      font-weight: 500;
+    }
+    button.accent-green:hover:not(:disabled) {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #a7f3d0;
+    }
 
     .btn-sm { padding: 5px 10px; font-size: 12px; }
 
@@ -119,11 +144,12 @@
       flex-direction: column;
       min-height: 0;
       border-right: 1px solid var(--border);
+      position: relative;
     }
     .pane:last-child { border-right: none; }
 
     .pane-header {
-      padding: 10px 20px;
+      padding: 9px 20px;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       display: flex;
@@ -132,20 +158,68 @@
       gap: 10px;
       min-height: 46px;
     }
+    .pane-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
     .pane-title {
       font-size: 11.5px;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--muted);
+      flex-shrink: 0;
     }
-    .pane-actions { display: flex; align-items: center; gap: 8px; }
+    .file-pill {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      max-width: 240px;
+    }
+    .file-pill.visible { display: inline-flex; }
+    .file-pill-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .format-tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--surface-alt);
+      color: #6ee7b7;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+    .file-pill-clear {
+      background: none;
+      border: none;
+      color: var(--muted);
+      padding: 0 2px;
+      font-size: 12px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .file-pill-clear:hover { color: var(--text); background: none; }
+
+    .pane-actions { display: flex; align-items: center; gap: 8px; position: relative; }
 
     .contract-body {
       flex: 1;
       display: flex;
       flex-direction: column;
       min-height: 0;
+      position: relative;
     }
 
     textarea#contractInput {
@@ -178,12 +252,88 @@
       user-select: text;
     }
 
+    /* Drag & Drop Overlay */
+    .drop-overlay {
+      display: none;
+      position: absolute;
+      inset: 12px;
+      border: 2px dashed var(--pass);
+      border-radius: 10px;
+      background: rgba(20, 20, 22, 0.90);
+      z-index: 25;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .drop-overlay.active { display: flex; }
+    .drop-overlay-title { font-size: 14px; font-weight: 600; color: var(--text); }
+    .drop-overlay-sub { font-size: 12px; color: var(--muted); }
+
+    .contract-statusbar {
+      padding: 5px 20px;
+      background: var(--bg);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
     mark.quote-highlight {
       background: rgba(245, 158, 11, 0.28);
       color: #fef3c7;
       border-bottom: 2px solid var(--med);
       padding: 1px 0;
       border-radius: 2px;
+    }
+
+    /* Export Dropdown Menu */
+    .export-menu-wrap { position: relative; }
+    .export-menu {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      width: 265px;
+      background: var(--surface);
+      border: 1px solid var(--border-hover);
+      border-radius: var(--radius);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      padding: 6px;
+      z-index: 35;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .export-menu.open { display: flex; }
+    .export-menu-item {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text);
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .export-menu-item:hover:not(:disabled) { background: var(--surface-alt); }
+    .export-menu-item span.sub {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+    .export-menu-sep {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 6px;
     }
 
     .results-body {
@@ -215,10 +365,14 @@
     }
     .metric-value { font-size: 20px; font-weight: 600; margin-top: 2px; }
 
-    .filter-tabs {
+    .report-toolbar {
       display: flex;
-      gap: 6px;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
     }
+    .filter-tabs { display: flex; gap: 6px; }
     .tab-btn {
       font-size: 12px;
       padding: 5px 12px;
@@ -247,6 +401,7 @@
     .finding-card.status-FLAGGED { border-left-color: var(--high); }
     .finding-card.status-MISSING_CLAUSE { border-left-color: var(--med); }
     .finding-card.status-PASS { border-left-color: var(--pass); }
+    .finding-card.is-applied { border-left-color: var(--pass); opacity: 0.92; }
 
     .finding-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
     .finding-title { font-size: 13.5px; font-weight: 600; }
@@ -266,6 +421,7 @@
     .badge-PASS { background: var(--pass-bg); color: #6ee7b7; }
     .badge-FLAGGED { background: var(--high-bg); color: #fca5a5; }
     .badge-MISSING_CLAUSE { background: var(--med-bg); color: #fcd34d; }
+    .badge-APPLIED { background: var(--pass-bg); color: #6ee7b7; border: 1px solid var(--pass-border); }
 
     .statute-tag { font-size: 12px; color: var(--muted); }
     .explanation { font-size: 13px; line-height: 1.55; color: var(--text-secondary); }
@@ -305,12 +461,14 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
       font-size: 11px;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: #6ee7b7;
     }
+    .redline-actions { display: flex; gap: 6px; }
     .redline-clause {
       font-family: var(--mono);
       font-size: 12px;
@@ -326,11 +484,12 @@
     .empty-state {
       margin: auto;
       text-align: center;
-      max-width: 360px;
+      max-width: 390px;
       color: var(--muted);
       font-size: 13px;
-      line-height: 1.6;
+      line-height: 1.65;
     }
+    .empty-state strong { color: var(--text-secondary); }
 
     footer {
       background: var(--surface);
@@ -343,6 +502,28 @@
       align-items: center;
     }
 
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 38px;
+      right: 20px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border-hover);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: var(--radius);
+      font-size: 12.5px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { border-color: var(--high); color: #fca5a5; }
+
+    /* Playbook Drawer */
     .drawer-backdrop {
       display: none;
       position: fixed;
@@ -435,8 +616,11 @@
 <body>
   <header>
     <div class="brand">
-      <h1>SG Playbook Reviewer</h1>
-      <span id="playbookSubtitle">Singapore Residential Tenancy</span>
+      <img src="/icon.png" alt="Logo" class="brand-logo" />
+      <div class="brand-text">
+        <h1>SG Playbook Reviewer</h1>
+        <span id="playbookSubtitle">Singapore Residential Tenancy</span>
+      </div>
     </div>
 
     <div class="controls">
@@ -450,17 +634,25 @@
       </select>
 
       <button type="button" id="openPlaybookBtn">Playbook (<span id="activeRuleCount">8</span>)</button>
-      <button type="button" class="primary" id="runAuditBtn">Run Review</button>
+      <button type="button" class="primary" id="runAuditBtn" title="Shortcut: Ctrl + Enter">Run Review</button>
     </div>
   </header>
 
   <main class="workspace">
-    <section class="pane">
+    <!-- Left Pane: Contract Document -->
+    <section class="pane" id="contractPane">
       <div class="pane-header">
-        <span class="pane-title">Contract</span>
+        <div class="pane-title-group">
+          <span class="pane-title">Contract</span>
+          <div class="file-pill" id="filePill">
+            <span class="file-pill-name" id="filePillName"></span>
+            <span class="format-tag" id="filePillFormat">TXT</span>
+            <button type="button" class="file-pill-clear" id="clearFileBtn" title="Clear document">&times;</button>
+          </div>
+        </div>
         <div class="pane-actions">
-          <input type="file" id="filePicker" accept=".txt,.md" style="display:none;" />
-          <button type="button" class="btn-sm" id="openFileBtn">Open .txt</button>
+          <input type="file" id="filePicker" accept=".docx,.pdf,.txt,.md" style="display:none;" />
+          <button type="button" class="btn-sm" id="openFileBtn" title="Upload a Word (.docx), PDF (.pdf), or text (.txt) contract">Open File</button>
           <select id="sampleSelect" class="btn-sm" title="Load a sample tenancy agreement">
             <option value="">Load Sample...</option>
             <option value="traps">Sample: Non-Compliant (Traps)</option>
@@ -469,28 +661,61 @@
           <button type="button" class="btn-sm" id="toggleEditModeBtn" style="display:none;">Edit Text</button>
         </div>
       </div>
+
       <div class="contract-body">
-        <textarea id="contractInput" placeholder="Paste a Singapore Residential Tenancy Agreement here, open a .txt file, or select a sample above..."></textarea>
+        <div class="drop-overlay" id="dropOverlay">
+          <div class="drop-overlay-title">Drop Contract File Here</div>
+          <div class="drop-overlay-sub">Supports Word (.docx), PDF (.pdf), and Text (.txt) &mdash; 100% local</div>
+        </div>
+        <textarea id="contractInput" placeholder="Drop a .docx, .pdf, or .txt contract here, click Open File, paste text, or select a sample above..."></textarea>
         <div id="contractHighlightView"></div>
+      </div>
+
+      <div class="contract-statusbar">
+        <span id="contractStats">0 words</span>
+        <span id="appliedStats">Format: TXT</span>
       </div>
     </section>
 
+    <!-- Right Pane: Audit Report & Format-Preserving Export -->
     <section class="pane">
       <div class="pane-header">
-        <span class="pane-title">Audit Report</span>
+        <span class="pane-title">Audit &amp; Redlines</span>
         <div class="pane-actions">
           <label class="toggle-label" title="Generate balanced fallback clauses for flagged or missing rules">
             <input type="checkbox" id="redlineToggle" checked />
             Redlines
           </label>
-          <button type="button" class="btn-sm" id="copyMarkdownBtn" style="display:none;">Copy .md</button>
-          <button type="button" class="btn-sm" id="downloadMarkdownBtn" style="display:none;">Export .md</button>
+
+          <div class="export-menu-wrap">
+            <button type="button" class="btn-sm" id="exportMenuBtn" disabled>Export &#9662;</button>
+            <div class="export-menu" id="exportMenu">
+              <button type="button" class="export-menu-item" id="exportFinalizedBtn">
+                <strong id="exportFinalizedLabel">Export Finalized (.txt)</strong>
+                <span class="sub">Clean contract with applied fixes in original format</span>
+              </button>
+              <button type="button" class="export-menu-item" id="exportRedlinedBtn">
+                <strong id="exportRedlinedLabel">Export Redlined (.txt)</strong>
+                <span class="sub" id="exportRedlinedSub">Includes tracked changes / revision log</span>
+              </button>
+              <div class="export-menu-sep"></div>
+              <button type="button" class="export-menu-item" id="downloadMarkdownBtn" disabled>
+                <strong>Export Audit Report (.md)</strong>
+                <span class="sub">Full statutory compliance summary</span>
+              </button>
+              <button type="button" class="export-menu-item" id="copyMarkdownBtn" disabled>
+                <strong>Copy Audit Report (.md)</strong>
+                <span class="sub">Copy Markdown summary to clipboard</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="results-body" id="resultsBody">
         <div class="empty-state">
-          Paste or load a tenancy agreement on the left, then click <strong>Run Review</strong> to audit against your Singapore statutory playbook.
+          Upload or drop a <strong>.docx</strong>, <strong>.pdf</strong>, or <strong>.txt</strong> agreement on the left, then click <strong>Run Review</strong>.<br /><br />
+          Apply suggested redlines with one click and export the finalized contract back in the <strong>same format you uploaded</strong>.
         </div>
       </div>
     </section>
@@ -501,6 +726,9 @@
     <span>Local-First &middot; Zero Cloud Egress</span>
   </footer>
 
+  <div class="toast" id="toast"></div>
+
+  <!-- Playbook Editor Drawer -->
   <div class="drawer-backdrop" id="playbookDrawer">
     <div class="drawer">
       <div class="drawer-header">
@@ -525,6 +753,14 @@
     let lastReport = null;
     let lastMarkdown = "";
     let activeFilter = "ALL";
+
+    // Document session state (tracks original format so export matches what user uploaded)
+    let docState = {
+      filename: "",
+      format: "txt",       // "docx", "pdf", "txt"
+      originalText: "",
+      appliedEdits: {}     // map of rule_id -> { rule_id, rule_title, action_type, original_quote, proposed_clause, negotiation_note, inserted_block }
+    };
 
     const SAMPLE_NON_COMPLIANT = `RESIDENTIAL TENANCY AGREEMENT (SINGAPORE)
 
@@ -572,6 +808,7 @@ The Landlord and estate agents shall collect, use, and disclose the Tenant's per
 8. GOVERNING LAW
 This Agreement is governed by the laws of the Republic of Singapore, and the parties submit to the non-exclusive jurisdiction of the Singapore Courts (including the Small Claims Tribunals where applicable).`;
 
+    // Desktop lifecycle heartbeat & clean shutdown
     setInterval(() => { fetch("/api/ping").catch(() => {}); }, 2000);
     window.addEventListener("beforeunload", () => {
       navigator.sendBeacon("/api/shutdown");
@@ -581,6 +818,7 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
       await checkHealth();
       await loadPlaybook();
       bindEvents();
+      updateContractStatusUI();
     }
 
     async function checkHealth() {
@@ -631,6 +869,26 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
     }
 
     function bindEvents() {
+      const input = document.getElementById("contractInput");
+
+      input.addEventListener("input", () => {
+        if (!docState.originalText && input.value.trim()) {
+          docState.originalText = input.value;
+        }
+        updateContractStatusUI();
+      });
+
+      // Keyboard shortcut: Ctrl+Enter to run review
+      window.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          if (!document.getElementById("runAuditBtn").disabled) {
+            runAudit();
+          }
+        }
+      });
+
+      // File upload button & picker
       document.getElementById("openFileBtn").addEventListener("click", () => {
         document.getElementById("filePicker").click();
       });
@@ -638,19 +896,59 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
       document.getElementById("filePicker").addEventListener("change", async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        const text = await file.text();
-        switchToEditMode();
-        document.getElementById("contractInput").value = text;
+        await handleFileUpload(file);
         e.target.value = "";
+      });
+
+      // Drag and drop on the Contract pane
+      const pane = document.getElementById("contractPane");
+      const overlay = document.getElementById("dropOverlay");
+      let dragDepth = 0;
+
+      pane.addEventListener("dragenter", (e) => {
+        e.preventDefault();
+        dragDepth++;
+        overlay.classList.add("active");
+      });
+      pane.addEventListener("dragover", (e) => {
+        e.preventDefault();
+      });
+      pane.addEventListener("dragleave", (e) => {
+        e.preventDefault();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) overlay.classList.remove("active");
+      });
+      pane.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        overlay.classList.remove("active");
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) {
+          await handleFileUpload(file);
+        }
+      });
+
+      document.getElementById("clearFileBtn").addEventListener("click", () => {
+        input.value = "";
+        docState = { filename: "", format: "txt", originalText: "", appliedEdits: {} };
+        lastReport = null;
+        lastMarkdown = "";
+        switchToEditMode();
+        updateContractStatusUI();
+        document.getElementById("resultsBody").innerHTML = `
+          <div class="empty-state">
+            Upload or drop a <strong>.docx</strong>, <strong>.pdf</strong>, or <strong>.txt</strong> agreement on the left, then click <strong>Run Review</strong>.
+          </div>`;
+        showToast("Document cleared");
       });
 
       document.getElementById("sampleSelect").addEventListener("change", (e) => {
         if (e.target.value === "traps") {
-          switchToEditMode();
-          document.getElementById("contractInput").value = SAMPLE_NON_COMPLIANT;
+          setLoadedDocument(SAMPLE_NON_COMPLIANT, "Sample_NonCompliant_Tenancy.docx", "docx");
+          showToast("Loaded non-compliant sample (DOCX workflow)");
         } else if (e.target.value === "standard") {
-          switchToEditMode();
-          document.getElementById("contractInput").value = SAMPLE_COMPLIANT;
+          setLoadedDocument(SAMPLE_COMPLIANT, "Sample_CEA_Standard_Tenancy.docx", "docx");
+          showToast("Loaded CEA standard sample (DOCX workflow)");
         }
         e.target.value = "";
       });
@@ -658,15 +956,53 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
       document.getElementById("toggleEditModeBtn").addEventListener("click", switchToEditMode);
       document.getElementById("runAuditBtn").addEventListener("click", runAudit);
 
+      // Export dropdown menu
+      const exportBtn = document.getElementById("exportMenuBtn");
+      const exportMenu = document.getElementById("exportMenu");
+      exportBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        exportMenu.classList.toggle("open");
+      });
+      document.addEventListener("click", () => exportMenu.classList.remove("open"));
+      exportMenu.addEventListener("click", (e) => e.stopPropagation());
+
+      document.getElementById("exportFinalizedBtn").addEventListener("click", () => {
+        exportMenu.classList.remove("open");
+        exportDocument("finalized");
+      });
+      document.getElementById("exportRedlinedBtn").addEventListener("click", () => {
+        exportMenu.classList.remove("open");
+        exportDocument("redlined");
+      });
+
+      document.getElementById("copyMarkdownBtn").addEventListener("click", async () => {
+        exportMenu.classList.remove("open");
+        if (!lastMarkdown) return;
+        await navigator.clipboard.writeText(lastMarkdown);
+        showToast("Audit report copied to clipboard");
+      });
+
+      document.getElementById("downloadMarkdownBtn").addEventListener("click", () => {
+        exportMenu.classList.remove("open");
+        if (!lastMarkdown) return;
+        const blob = new Blob([lastMarkdown], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "sg-playbook-audit-report.md";
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("Downloaded audit report (.md)");
+      });
+
+      // Playbook drawer
       document.getElementById("openPlaybookBtn").addEventListener("click", () => {
         renderRulesEditor();
         document.getElementById("playbookDrawer").classList.add("open");
       });
-
       document.getElementById("closePlaybookBtn").addEventListener("click", () => {
         document.getElementById("playbookDrawer").classList.remove("open");
       });
-
       document.getElementById("addRuleBtn").addEventListener("click", () => {
         const nextNum = String(playbookState.rules.length + 1).padStart(2, "0");
         playbookState.rules.push({
@@ -681,39 +1017,152 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
         });
         renderRulesEditor();
       });
-
       document.getElementById("resetPlaybookBtn").addEventListener("click", () => {
         playbookState = JSON.parse(JSON.stringify(defaultPlaybookCopy));
         localStorage.removeItem(STORAGE_KEY);
         renderRulesEditor();
         updatePlaybookHeader();
+        showToast("Playbook reset to Singapore defaults");
       });
-
       document.getElementById("savePlaybookBtn").addEventListener("click", () => {
         collectRulesFromEditor();
         localStorage.setItem(STORAGE_KEY, JSON.stringify(playbookState));
         updatePlaybookHeader();
         document.getElementById("playbookDrawer").classList.remove("open");
+        showToast("Playbook changes saved");
       });
+    }
 
-      document.getElementById("copyMarkdownBtn").addEventListener("click", async () => {
-        if (!lastMarkdown) return;
-        await navigator.clipboard.writeText(lastMarkdown);
-        const btn = document.getElementById("copyMarkdownBtn");
-        btn.textContent = "Copied";
-        setTimeout(() => { btn.textContent = "Copy .md"; }, 1500);
-      });
+    async function handleFileUpload(file) {
+      const openBtn = document.getElementById("openFileBtn");
+      openBtn.disabled = true;
+      openBtn.textContent = "Reading...";
 
-      document.getElementById("downloadMarkdownBtn").addEventListener("click", () => {
-        if (!lastMarkdown) return;
-        const blob = new Blob([lastMarkdown], { type: "text/markdown;charset=utf-8" });
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Could not read uploaded file");
+        }
+
+        setLoadedDocument(data.text, data.filename, data.format);
+        showToast(`Loaded ${data.filename} (${data.format.toUpperCase()})`);
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        openBtn.disabled = false;
+        openBtn.textContent = "Open File";
+      }
+    }
+
+    function setLoadedDocument(text, filename, format) {
+      switchToEditMode();
+      document.getElementById("contractInput").value = text;
+      docState = {
+        filename: filename || "",
+        format: (format || "txt").toLowerCase(),
+        originalText: text,
+        appliedEdits: {}
+      };
+      updateContractStatusUI();
+    }
+
+    function updateContractStatusUI() {
+      const text = document.getElementById("contractInput").value;
+      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+      const appliedCount = Object.keys(docState.appliedEdits).length;
+      const fmtUpper = (docState.format || "txt").toUpperCase();
+      const fmtExt = "." + (docState.format || "txt");
+
+      document.getElementById("contractStats").textContent = `${words.toLocaleString()} words`;
+      document.getElementById("appliedStats").textContent = appliedCount > 0
+        ? `Format: ${fmtUpper} · ${appliedCount} redline${appliedCount === 1 ? "" : "s"} applied`
+        : `Format: ${fmtUpper}`;
+
+      // File pill
+      const pill = document.getElementById("filePill");
+      if (docState.filename) {
+        document.getElementById("filePillName").textContent = docState.filename;
+        document.getElementById("filePillFormat").textContent = fmtUpper;
+        pill.classList.add("visible");
+      } else {
+        pill.classList.remove("visible");
+      }
+
+      // Export button & labels match uploaded format
+      const hasText = text.trim().length > 0;
+      const exportBtn = document.getElementById("exportMenuBtn");
+      exportBtn.disabled = !hasText;
+      exportBtn.innerHTML = hasText ? `Export (${fmtExt}) &#9662;` : `Export &#9662;`;
+
+      document.getElementById("exportFinalizedLabel").textContent = `Export Finalized (${fmtExt})`;
+      document.getElementById("exportRedlinedLabel").textContent = `Export Redlined (${fmtExt})`;
+      document.getElementById("exportRedlinedSub").textContent = docState.format === "docx"
+        ? "Native Word Track Changes (deletions & insertions)"
+        : "Finalized document with color-coded revision log";
+
+      document.getElementById("downloadMarkdownBtn").disabled = !lastMarkdown;
+      document.getElementById("copyMarkdownBtn").disabled = !lastMarkdown;
+    }
+
+    async function exportDocument(mode) {
+      const finalizedText = document.getElementById("contractInput").value;
+      if (!finalizedText.trim()) {
+        showToast("No contract text to export", true);
+        return;
+      }
+
+      const appliedList = Object.values(docState.appliedEdits).map(ed => ({
+        rule_id: ed.rule_id,
+        rule_title: ed.rule_title,
+        action_type: ed.action_type,
+        original_quote: ed.original_quote,
+        proposed_clause: ed.proposed_clause,
+        negotiation_note: ed.negotiation_note
+      }));
+
+      try {
+        const res = await fetch("/api/export", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            format: docState.format || "txt",
+            mode: mode,
+            document_title: docState.filename || "contract",
+            original_text: docState.originalText || finalizedText,
+            finalized_text: finalizedText,
+            applied_edits: appliedList
+          })
+        });
+
+        if (!res.ok) {
+          let errMsg = "Export failed";
+          try {
+            const errData = await res.json();
+            errMsg = errData.error || errMsg;
+          } catch {}
+          throw new Error(errMsg);
+        }
+
+        const filename = res.headers.get("X-Export-Filename") || `contract_${mode}.${docState.format || "txt"}`;
+        const blob = await res.blob();
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "sg-playbook-audit-report.md";
+        a.download = filename;
         a.click();
         URL.revokeObjectURL(url);
-      });
+
+        showToast(`Exported ${filename}`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
     }
 
     function switchToEditMode() {
@@ -727,6 +1176,7 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
       const view = document.getElementById("contractHighlightView");
       if (!quote || !text.includes(quote)) {
         switchToEditMode();
+        showToast("Quote was already replaced or modified in the editor");
         return;
       }
       const idx = text.indexOf(quote);
@@ -746,8 +1196,13 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
     async function runAudit() {
       const contractText = document.getElementById("contractInput").value.trim();
       if (!contractText) {
-        alert("Please paste contract text, open a file, or load a sample contract first.");
+        showToast("Upload a contract file or load a sample first", true);
         return;
+      }
+
+      // Snapshot original text before redlines are applied for this review session
+      if (Object.keys(docState.appliedEdits).length === 0) {
+        docState.originalText = document.getElementById("contractInput").value;
       }
 
       const btn = document.getElementById("runAuditBtn");
@@ -778,9 +1233,9 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
         lastReport = data.report;
         lastMarkdown = data.markdown || "";
         activeFilter = "ALL";
-        document.getElementById("copyMarkdownBtn").style.display = "inline-block";
-        document.getElementById("downloadMarkdownBtn").style.display = "inline-block";
+        updateContractStatusUI();
         renderReport();
+        showToast("Review complete");
       } catch (err) {
         resultsBody.innerHTML = `<div class="finding-card status-FLAGGED"><div class="finding-title">Review Error</div><div class="explanation">${escapeHtml(err.message)}</div></div>`;
       } finally {
@@ -789,11 +1244,80 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
       }
     }
 
+    function applyRedline(finding) {
+      if (!finding || !finding.redline) return false;
+      if (docState.appliedEdits[finding.rule_id]) return false;
+
+      const editor = document.getElementById("contractInput");
+      let text = editor.value;
+      const proposed = finding.redline.proposed_clause.trim();
+      let insertedBlock = "";
+
+      if (finding.redline.action_type === "REPLACE" && finding.exact_quote && text.includes(finding.exact_quote)) {
+        text = text.replace(finding.exact_quote, proposed);
+      } else {
+        insertedBlock = `\n\n${finding.rule_title.toUpperCase()}\n${proposed}`;
+        text = text.trimEnd() + insertedBlock;
+      }
+
+      editor.value = text;
+      switchToEditMode();
+
+      docState.appliedEdits[finding.rule_id] = {
+        rule_id: finding.rule_id,
+        rule_title: finding.rule_title,
+        action_type: finding.redline.action_type,
+        original_quote: finding.exact_quote || "",
+        proposed_clause: proposed,
+        negotiation_note: finding.redline.negotiation_note || "",
+        inserted_block: insertedBlock
+      };
+
+      updateContractStatusUI();
+      return true;
+    }
+
+    function undoRedline(ruleID) {
+      const ed = docState.appliedEdits[ruleID];
+      if (!ed) return;
+
+      const editor = document.getElementById("contractInput");
+      let text = editor.value;
+
+      if (ed.inserted_block && text.includes(ed.inserted_block)) {
+        text = text.replace(ed.inserted_block, "");
+      } else if (ed.original_quote && text.includes(ed.proposed_clause)) {
+        text = text.replace(ed.proposed_clause, ed.original_quote);
+      }
+
+      editor.value = text;
+      delete docState.appliedEdits[ruleID];
+      switchToEditMode();
+      updateContractStatusUI();
+      renderReport();
+      showToast(`Reverted ${ruleID}`);
+    }
+
+    function applyAllRedlines() {
+      if (!lastReport || !lastReport.findings) return;
+      let count = 0;
+      lastReport.findings.forEach(f => {
+        if (f.redline && !docState.appliedEdits[f.rule_id]) {
+          if (applyRedline(f)) count++;
+        }
+      });
+      renderReport();
+      if (count > 0) {
+        showToast(`Applied ${count} redline${count === 1 ? "" : "s"} — ready to export`);
+      }
+    }
+
     function renderReport() {
       if (!lastReport) return;
       const resultsBody = document.getElementById("resultsBody");
       const findings = lastReport.findings || [];
       const passCount = findings.filter(f => f.status === "PASS").length;
+      const unappliedRedlines = findings.filter(f => f.redline && !docState.appliedEdits[f.rule_id]).length;
 
       const filtered = findings.filter(f => {
         if (activeFilter === "ALL") return true;
@@ -821,19 +1345,24 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
           </div>
         </div>
 
-        <div class="filter-tabs">
-          <button type="button" class="tab-btn ${activeFilter === "ALL" ? "active" : ""}" data-filter="ALL">All (${findings.length})</button>
-          <button type="button" class="tab-btn ${activeFilter === "ISSUES" ? "active" : ""}" data-filter="ISSUES">Issues (${lastReport.flagged_count + lastReport.missing_count})</button>
-          <button type="button" class="tab-btn ${activeFilter === "PASS" ? "active" : ""}" data-filter="PASS">Compliant (${passCount})</button>
+        <div class="report-toolbar">
+          <div class="filter-tabs">
+            <button type="button" class="tab-btn ${activeFilter === "ALL" ? "active" : ""}" data-filter="ALL">All (${findings.length})</button>
+            <button type="button" class="tab-btn ${activeFilter === "ISSUES" ? "active" : ""}" data-filter="ISSUES">Issues (${lastReport.flagged_count + lastReport.missing_count})</button>
+            <button type="button" class="tab-btn ${activeFilter === "PASS" ? "active" : ""}" data-filter="PASS">Compliant (${passCount})</button>
+          </div>
+          ${unappliedRedlines > 0 ? `<button type="button" class="btn-sm accent-green" id="applyAllBtn">Apply All Redlines (${unappliedRedlines})</button>` : ""}
         </div>
       `;
 
       filtered.forEach((f) => {
+        const isApplied = !!docState.appliedEdits[f.rule_id];
+
         const quoteBlock = f.exact_quote ? `
           <div class="quote-box">
             <div class="quote-meta">
               <span>${f.quote_verified ? "Verified Match" : "Unverified Quote"}</span>
-              ${f.quote_verified ? `<button type="button" class="btn-sm locate-btn" data-quote="${escapeAttr(f.exact_quote)}">Locate</button>` : ""}
+              ${f.quote_verified && !isApplied ? `<button type="button" class="btn-sm locate-btn" data-quote="${escapeAttr(f.exact_quote)}">Locate</button>` : ""}
             </div>
             <div>"${escapeHtml(f.exact_quote)}"</div>
           </div>` : "";
@@ -842,20 +1371,27 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
           <div class="redline-box">
             <div class="redline-header">
               <span>Fallback Clause (${escapeHtml(f.redline.action_type)})</span>
-              <button type="button" class="btn-sm copy-clause-btn" data-clause="${escapeAttr(f.redline.proposed_clause)}">Copy</button>
+              <div class="redline-actions">
+                <button type="button" class="btn-sm copy-clause-btn" data-clause="${escapeAttr(f.redline.proposed_clause)}">Copy</button>
+                ${isApplied
+                  ? `<button type="button" class="btn-sm undo-redline-btn" data-rule="${escapeAttr(f.rule_id)}">Undo</button>`
+                  : `<button type="button" class="btn-sm accent-green apply-redline-btn" data-rule="${escapeAttr(f.rule_id)}">Apply</button>`
+                }
+              </div>
             </div>
             <div class="redline-clause">${escapeHtml(f.redline.proposed_clause)}</div>
             <div class="redline-note">${escapeHtml(f.redline.negotiation_note)}</div>
           </div>` : "";
 
         html += `
-          <div class="finding-card status-${escapeAttr(f.status)}">
+          <div class="finding-card status-${escapeAttr(f.status)} ${isApplied ? "is-applied" : ""}">
             <div class="finding-top">
               <div>
                 <div class="finding-id">${escapeHtml(f.rule_id)}</div>
                 <div class="finding-title">${escapeHtml(f.rule_title)}</div>
               </div>
               <div class="badges">
+                ${isApplied ? `<span class="badge badge-APPLIED">APPLIED</span>` : ""}
                 <span class="badge badge-${escapeAttr(f.severity)}">${escapeHtml(f.severity)}</span>
                 <span class="badge badge-${escapeAttr(f.status)}">${escapeHtml(f.status.replace("_", " "))}</span>
               </div>
@@ -868,6 +1404,11 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
       });
 
       resultsBody.innerHTML = html;
+
+      const applyAllBtn = document.getElementById("applyAllBtn");
+      if (applyAllBtn) {
+        applyAllBtn.addEventListener("click", applyAllRedlines);
+      }
 
       resultsBody.querySelectorAll(".tab-btn").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -883,9 +1424,22 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
       resultsBody.querySelectorAll(".copy-clause-btn").forEach(btn => {
         btn.addEventListener("click", async () => {
           await navigator.clipboard.writeText(btn.dataset.clause);
-          btn.textContent = "Copied";
-          setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+          showToast("Clause copied to clipboard");
         });
+      });
+
+      resultsBody.querySelectorAll(".apply-redline-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const finding = findings.find(f => f.rule_id === btn.dataset.rule);
+          if (applyRedline(finding)) {
+            renderReport();
+            showToast(`Applied ${finding.rule_id}`);
+          }
+        });
+      });
+
+      resultsBody.querySelectorAll(".undo-redline-btn").forEach(btn => {
+        btn.addEventListener("click", () => undoRedline(btn.dataset.rule));
       });
     }
 
@@ -898,11 +1452,11 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
               <input type="checkbox" class="rule-enabled" ${rule.enabled ? "checked" : ""} />
               <span>${escapeHtml(rule.id)} &mdash; ${escapeHtml(rule.category)}</span>
             </label>
-            <button type="button" class="btn-sm remove-rule-btn" data-index="${index}">Remove</button>
+            <button type="button" class="btn-sm remove-rule-btn" style="color:#fca5a5;">Remove</button>
           </div>
           <div class="field-grid">
             <div class="field-group">
-              <label>Rule Title</label>
+              <label>Title</label>
               <input type="text" class="rule-title" value="${escapeAttr(rule.title)}" />
             </div>
             <div class="field-group">
@@ -914,7 +1468,7 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
               </select>
             </div>
             <div class="field-group full">
-              <label>Statutory / Guideline Reference</label>
+              <label>Statute / Guideline Reference</label>
               <input type="text" class="rule-statute" value="${escapeAttr(rule.statute_reference)}" />
             </div>
             <div class="field-group full">
@@ -929,26 +1483,37 @@ This Agreement is governed by the laws of the Republic of Singapore, and the par
         </div>
       `).join("");
 
-      container.querySelectorAll(".remove-rule-btn").forEach(btn => {
+      container.querySelectorAll(".remove-rule-btn").forEach((btn, idx) => {
         btn.addEventListener("click", () => {
           collectRulesFromEditor();
-          playbookState.rules.splice(Number(btn.dataset.index), 1);
+          playbookState.rules.splice(idx, 1);
           renderRulesEditor();
         });
       });
     }
 
     function collectRulesFromEditor() {
-      const cards = document.querySelectorAll(".rule-editor-card");
+      const cards = document.querySelectorAll("#rulesEditorList .rule-editor-card");
       cards.forEach((card, idx) => {
-        if (!playbookState.rules[idx]) return;
-        playbookState.rules[idx].enabled = card.querySelector(".rule-enabled").checked;
-        playbookState.rules[idx].title = card.querySelector(".rule-title").value.trim();
-        playbookState.rules[idx].severity = card.querySelector(".rule-severity").value;
-        playbookState.rules[idx].statute_reference = card.querySelector(".rule-statute").value.trim();
-        playbookState.rules[idx].target_position = card.querySelector(".rule-target").value.trim();
-        playbookState.rules[idx].unacceptable_triggers = card.querySelector(".rule-triggers").value.trim();
+        const rule = playbookState.rules[idx];
+        if (!rule) return;
+        rule.enabled = card.querySelector(".rule-enabled").checked;
+        rule.title = card.querySelector(".rule-title").value.trim();
+        rule.severity = card.querySelector(".rule-severity").value;
+        rule.statute_reference = card.querySelector(".rule-statute").value.trim();
+        rule.target_position = card.querySelector(".rule-target").value.trim();
+        rule.unacceptable_triggers = card.querySelector(".rule-triggers").value.trim();
       });
+    }
+
+    let toastTimer = null;
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.toggle("error", !!isError);
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
     }
 
     function escapeHtml(str) {

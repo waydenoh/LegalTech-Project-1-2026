@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -11,11 +12,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/yourusername/sg-playbook-reviewer/internal/exporter"
 	"github.com/yourusername/sg-playbook-reviewer/internal/llm"
+	"github.com/yourusername/sg-playbook-reviewer/internal/parser"
 	"github.com/yourusername/sg-playbook-reviewer/internal/playbook"
 	"github.com/yourusername/sg-playbook-reviewer/internal/reviewer"
 	"github.com/yourusername/sg-playbook-reviewer/web"
@@ -84,6 +87,74 @@ func main() {
 		writeJSON(w, http.StatusOK, defaultPB)
 	})
 
+	// Native document ingestion (.docx, .pdf, .txt, .md) with strict size & panic guards
+	mux.HandleFunc("POST /api/upload", func(w http.ResponseWriter, r *http.Request) {
+		lastPing.Store(time.Now().Unix())
+		r.Body = http.MaxBytesReader(w, r.Body, parser.MaxUploadBytes+1024*64)
+
+		if err := r.ParseMultipartForm(parser.MaxUploadBytes); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "file is too large or invalid multipart upload (max 20 MB)",
+			})
+			return
+		}
+
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "missing uploaded file"})
+			return
+		}
+		defer file.Close()
+
+		data, err := io.ReadAll(io.LimitReader(file, parser.MaxUploadBytes+1))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "failed to read uploaded file"})
+			return
+		}
+
+		result, err := parser.ExtractText(header.Filename, data)
+		if err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+			return
+		}
+
+		writeJSON(w, http.StatusOK, result)
+	})
+
+	// Format-preserving finalized or redlined document export (.docx, .pdf, .txt)
+	mux.HandleFunc("POST /api/export", func(w http.ResponseWriter, r *http.Request) {
+		lastPing.Store(time.Now().Unix())
+		r.Body = http.MaxBytesReader(w, r.Body, 25<<20)
+
+		var opts exporter.DocumentExportOptions
+		if err := json.NewDecoder(r.Body).Decode(&opts); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid export JSON request"})
+			return
+		}
+
+		data, contentType, ext, err := exporter.ExportDocument(opts)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+
+		base := sanitizeFilename(opts.DocumentTitle)
+		if base == "" {
+			base = "contract"
+		}
+		suffix := "finalized"
+		if strings.EqualFold(opts.Mode, "redlined") {
+			suffix = "redlined"
+		}
+		downloadName := fmt.Sprintf("%s_%s%s", base, suffix, ext)
+
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, downloadName))
+		w.Header().Set("X-Export-Filename", downloadName)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(data)
+	})
+
 	mux.HandleFunc("POST /api/review", func(w http.ResponseWriter, r *http.Request) {
 		lastPing.Store(time.Now().Unix())
 		var req reviewRequest
@@ -123,6 +194,36 @@ func main() {
 		})
 	})
 
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/x-icon")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(web.FaviconICO)
+	})
+
+	mux.HandleFunc("GET /icon.png", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(web.IconPNG)
+	})
+
+	mux.HandleFunc("GET /manifest.json", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"name":             "SG Playbook Reviewer",
+			"short_name":       "SG Playbook",
+			"start_url":        "/",
+			"display":          "standalone",
+			"background_color": "#141416",
+			"theme_color":      "#141416",
+			"icons": []map[string]string{
+				{
+					"src":   "/icon.png",
+					"sizes": "256x256",
+					"type":  "image/png",
+				},
+			},
+		})
+	})
+
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		lastPing.Store(time.Now().Unix())
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -141,7 +242,7 @@ func main() {
 		_ = srv.Serve(listener)
 	}()
 
-	// Launch as a standalone Windows desktop window (Edge WebView app mode — no Chrome, no browser tabs, no terminal window)
+	// Launch as a standalone Windows desktop window (Edge WebView app mode — no browser tabs, no terminal window)
 	cmd := launchDesktopWindow(appURL)
 	if cmd != nil {
 		go func() {
@@ -176,7 +277,7 @@ func launchDesktopWindow(url string) *exec.Cmd {
 			if _, err := os.Stat(edge); err == nil {
 				cmd := exec.Command(edge,
 					"--app="+url,
-					"--window-size=1360,860",
+					"--window-size=1380,880",
 					"--user-data-dir="+profileDir,
 					"--no-first-run",
 					"--no-default-browser-check",
@@ -200,6 +301,22 @@ func launchDesktopWindow(url string) *exec.Cmd {
 	}
 	_ = cmd.Start()
 	return nil
+}
+
+func sanitizeFilename(name string) string {
+	name = strings.TrimSpace(name)
+	if ext := filepath.Ext(name); ext != "" {
+		name = strings.TrimSuffix(name, ext)
+	}
+	var b strings.Builder
+	for _, r := range name {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == ' ' {
+			b.WriteRune(r)
+		}
+	}
+	cleaned := strings.TrimSpace(b.String())
+	cleaned = strings.ReplaceAll(cleaned, " ", "_")
+	return cleaned
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
