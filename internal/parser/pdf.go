@@ -19,10 +19,15 @@ func extractPDF(data []byte) (string, error) {
 		return "", errors.New("file does not have a valid %PDF header")
 	}
 
+	// Detect password-protected / encrypted PDFs early with a clear, actionable message
+	if bytes.Contains(data, []byte("/Encrypt")) {
+		return "", errors.New("this PDF is encrypted or password-protected; remove the password or save an unprotected copy before uploading")
+	}
+
 	// Collect all streams in the PDF
 	streams := extractAllPDFStreams(data)
 	if len(streams) == 0 {
-		return "", errors.New("no readable content streams found in PDF")
+		return "", errors.New("no readable text streams found in this PDF (it may be a scanned image). Please upload a text-based PDF or .docx file")
 	}
 
 	// Pass 1: Build merged ToUnicode CMap table (if any CMap streams exist)

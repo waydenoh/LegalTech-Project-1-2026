@@ -21,9 +21,11 @@ type DocumentExportOptions struct {
 	Format        string        `json:"format"`         // "docx", "pdf", "txt"
 	Mode          string        `json:"mode"`           // "finalized" or "redlined"
 	DocumentTitle string        `json:"document_title"` // base filename without extension
+	DocID         string        `json:"doc_id,omitempty"`
 	OriginalText  string        `json:"original_text"`
 	FinalizedText string        `json:"finalized_text"`
 	AppliedEdits  []AppliedEdit `json:"applied_edits"`
+	OriginalDOCX  []byte        `json:"-"` // optional original .docx archive bytes for in-place XML patching
 }
 
 // ExportDocument renders the reviewed contract in the requested format ("docx", "pdf", or "txt").

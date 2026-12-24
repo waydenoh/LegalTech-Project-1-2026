@@ -1,7 +1,7 @@
 [portfolio_readme_for_legaltech_institutions (1).md](https://github.com/user-attachments/files/35228481/portfolio_readme_for_legaltech_institutions.1.md)
-# Singapore Playbook Contract Reviewer
+# Legal Llama (Singapore Playbook Contract Reviewer)
 
-A local-first contract auditing and redlining tool built in Go and powered by local LLMs via Ollama. Built specifically for Singapore residential tenancy agreements, it evaluates contracts against structured legal playbooks, verifies every quoted clause directly against the source text, and drafts compliant fallback clauses—all without client data ever leaving your computer.
+A local-first contract auditing and redlining desktop application built in Go and powered by local LLMs via Ollama. Built for Singapore legal workflows (Residential Tenancy, Employment Act 1968, PDPA 2012, and Commercial NDAs), **Legal Llama** evaluates contracts against structured legal playbooks, verifies every quoted clause directly against the source text, and drafts compliant fallback clauses—all without client data ever leaving your computer.
 
 > Disclaimer: This software is a LegalTech portfolio demonstration and does not constitute legal advice. Statutory citations, thresholds, and fallback clauses are provided for illustrative purposes only. A Singapore-qualified Advocate & Solicitor should review all playbook rules before reliance in live transactions.
 
@@ -13,7 +13,7 @@ In routine legal and property work, reviewing standardized contracts against int
 2. Inconsistent Review Standards: Open-ended prompts ("Review this contract for risks") produce unpredictable results that drift from firm-approved risk tolerances.
 3. Quote Hallucination: Generative models often alter or invent contractual wording when summarizing issues, making it harder for reviewers to trust the output.
 
-SG-Playbook-Reviewer solves these issues by keeping inference 100% local and separating legal rules (structured JSON playbooks) from language model execution (schema-constrained local inference).
+Legal Llama solves these issues by keeping inference 100% local and separating legal rules (structured JSON playbooks) from language model execution (schema-constrained local inference).
 
 ## How It Works
 
@@ -105,11 +105,11 @@ cd LegalTech-Project-1-2026
 2. Build the standalone Windows desktop executable (no console window):
 
 ```powershell
-go build -ldflags="-H=windowsgui -s -w" -o SG-Playbook-Reviewer.exe ./cmd/desktop
+go build -ldflags="-H=windowsgui -s -w" -o Legal-Llama.exe ./cmd/desktop
 ```
 
 3. Launch the app:
-Double-click `SG-Playbook-Reviewer.exe` (or run `.\SG-Playbook-Reviewer.exe`). Click Sample (Traps) in the top bar to run an immediate test review and export a Markdown redline report.
+Double-click `Legal-Llama.exe` (or run `.\install-shortcut.ps1` to create Desktop and Start Menu shortcuts). Click **Load Sample...** to run an immediate test review and export finalized or Track Changes `.docx`/`.pdf` contracts.
 
 ## Planned Improvements
 

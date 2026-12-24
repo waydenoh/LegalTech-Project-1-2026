@@ -1,6 +1,6 @@
 package web
 
-import _ "embed"
+import "embed"
 
 //go:embed index.html
 var IndexHTML []byte
@@ -10,3 +10,6 @@ var IconPNG []byte
 
 //go:embed favicon.ico
 var FaviconICO []byte
+
+//go:embed icons
+var IconsFS embed.FS

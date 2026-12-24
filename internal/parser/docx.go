@@ -10,6 +10,7 @@ import (
 )
 
 // extractDOCX parses word/document.xml inside an OpenXML .docx archive using pure Go standard library.
+// Uses depth counters so nested paragraphs (e.g., text boxes) and nested <w:del> elements never corrupt text.
 func extractDOCX(data []byte) (string, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -39,8 +40,8 @@ func extractDOCX(data []byte) (string, error) {
 
 	var paragraphs []string
 	var curPara strings.Builder
-	inParagraph := false
-	inDeleted := false // skip <w:delText> inside <w:del> tracked deletions so we read current active text
+	paraDepth := 0
+	delDepth := 0 // skip <w:delText> inside <w:del> tracked deletions so we read current active text
 	inText := false
 
 	for {
@@ -56,20 +57,24 @@ func extractDOCX(data []byte) (string, error) {
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "p":
-				inParagraph = true
-				curPara.Reset()
+				if paraDepth == 0 {
+					curPara.Reset()
+				} else if curPara.Len() > 0 {
+					curPara.WriteString("\n")
+				}
+				paraDepth++
 			case "del":
-				inDeleted = true
+				delDepth++
 			case "t":
-				if inParagraph && !inDeleted {
+				if paraDepth > 0 && delDepth == 0 {
 					inText = true
 				}
 			case "tab":
-				if inParagraph && !inDeleted {
+				if paraDepth > 0 && delDepth == 0 {
 					curPara.WriteString("\t")
 				}
 			case "br", "cr":
-				if inParagraph && !inDeleted {
+				if paraDepth > 0 && delDepth == 0 {
 					curPara.WriteString("\n")
 				}
 			}
@@ -78,20 +83,19 @@ func extractDOCX(data []byte) (string, error) {
 			case "t":
 				inText = false
 			case "del":
-				inDeleted = false
-			case "p":
-				if inParagraph {
-					paragraphs = append(paragraphs, curPara.String())
-					inParagraph = false
+				if delDepth > 0 {
+					delDepth--
 				}
-			case "tc":
-				// Separate table cells cleanly when multiple cells appear in a row
-				if len(paragraphs) > 0 && paragraphs[len(paragraphs)-1] != "" {
-					// keep cell boundary natural via paragraph separation
+			case "p":
+				if paraDepth > 0 {
+					paraDepth--
+					if paraDepth == 0 {
+						paragraphs = append(paragraphs, curPara.String())
+					}
 				}
 			}
 		case xml.CharData:
-			if inText && !inDeleted {
+			if inText && delDepth == 0 {
 				curPara.Write(t)
 			}
 		}

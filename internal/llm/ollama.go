@@ -96,6 +96,16 @@ func (c *OllamaClient) GenerateStructured(
 	schema []byte,
 	out any,
 ) error {
+	// Dynamically scale num_ctx so long legal contracts + structured JSON outputs are not silently truncated.
+	approxPromptTokens := (len(systemPrompt) + len(userPrompt) + len(schema)) / 4
+	numCtx := 8192
+	if approxPromptTokens+4096 > numCtx {
+		numCtx = 16384
+	}
+	if approxPromptTokens+4096 > numCtx {
+		numCtx = 24576
+	}
+
 	payload := chatRequest{
 		Model: c.Model,
 		Messages: []chatMessage{
@@ -107,7 +117,7 @@ func (c *OllamaClient) GenerateStructured(
 		Format: json.RawMessage(schema),
 		Options: map[string]any{
 			"temperature": 0.1,
-			"num_ctx":     8192,
+			"num_ctx":     numCtx,
 			"num_predict": 4096,
 		},
 	}

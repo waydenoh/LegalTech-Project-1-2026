@@ -3,6 +3,7 @@ package exporter_test
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/xml"
 	"io"
 	"strings"
 	"testing"
@@ -83,7 +84,6 @@ func TestDOCXRoundTrip_FinalizedAndTrackedChanges(t *testing.T) {
 		t.Fatalf("redlined docx export failed: %v", err)
 	}
 
-	// Verify raw XML contains <w:del>, <w:ins>, and <w:trackRevisions/>
 	docXML := readZipEntry(t, redlinedBytes, "word/document.xml")
 	settingsXML := readZipEntry(t, redlinedBytes, "word/settings.xml")
 	if !strings.Contains(docXML, "<w:del ") || !strings.Contains(docXML, "<w:ins ") {
@@ -93,7 +93,6 @@ func TestDOCXRoundTrip_FinalizedAndTrackedChanges(t *testing.T) {
 		t.Errorf("expected <w:trackRevisions/> in word/settings.xml")
 	}
 
-	// Parsing the redlined DOCX should skip <w:del> text and preserve the new <w:ins> text
 	parsedRedlined, err := parser.ExtractText("Tenancy_Redlined.docx", redlinedBytes)
 	if err != nil {
 		t.Fatalf("parse redlined docx failed: %v", err)
@@ -103,6 +102,67 @@ func TestDOCXRoundTrip_FinalizedAndTrackedChanges(t *testing.T) {
 	}
 	if !strings.Contains(parsedRedlined.Text, "twelve (12) months") || !strings.Contains(parsedRedlined.Text, "IRAS within 14 days") {
 		t.Errorf("parser missing tracked-inserted text, got: %s", parsedRedlined.Text)
+	}
+}
+
+func TestDOCXMultiEditSameParagraph_AndXMLSanitization(t *testing.T) {
+	// Single paragraph containing TWO distinct violations + smart quotes + illegal control byte (\x07)
+	orig := "1. TERMS\nThe Landlord\u2019s term is one (1) month and the deposit is three months\u2019 rent\x07 under California law."
+
+	redlinedBytes, _, _, err := exporter.ExportDocument(exporter.DocumentExportOptions{
+		Format:        "docx",
+		Mode:          "redlined",
+		DocumentTitle: "MultiEdit_Test",
+		OriginalText:  orig,
+		FinalizedText: orig,
+		AppliedEdits: []exporter.AppliedEdit{
+			{
+				RuleID:         "SG-TA-08",
+				RuleTitle:      "Governing Law",
+				ActionType:     "REPLACE",
+				OriginalQuote:  "California law",
+				ProposedClause: "Singapore law",
+			},
+			{
+				RuleID:         "SG-TA-02",
+				RuleTitle:      "Minimum Stay",
+				ActionType:     "REPLACE",
+				OriginalQuote:  "Landlord's term is one (1) month", // straight quote vs smart quote!
+				ProposedClause: "Landlord's term is twelve (12) months\nwith renewal option",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("multi-edit docx export failed: %v", err)
+	}
+
+	docXML := readZipEntry(t, redlinedBytes, "word/document.xml")
+	// Verify document.xml is strictly valid XML (no illegal control chars or broken tags)
+	var v any
+	if err := xml.Unmarshal([]byte(docXML), &v); err != nil {
+		t.Fatalf("word/document.xml is not valid XML: %v", err)
+	}
+	// Both edits must appear inline inside the SAME paragraph (no fallback "ADDED STATUTORY" section)
+	if strings.Contains(docXML, "ADDED STATUTORY") {
+		t.Errorf("expected both edits inline in the same paragraph, not appended to end")
+	}
+	if strings.Count(docXML, "<w:del ") != 2 || strings.Count(docXML, "<w:ins ") != 2 {
+		t.Errorf("expected 2 <w:del> and 2 <w:ins> elements, got del=%d ins=%d",
+			strings.Count(docXML, "<w:del "), strings.Count(docXML, "<w:ins "))
+	}
+	if !strings.Contains(docXML, "<w:br/>") {
+		t.Errorf("expected embedded newline in ProposedClause to emit <w:br/>")
+	}
+
+	parsed, err := parser.ExtractText("MultiEdit_Test.docx", redlinedBytes)
+	if err != nil {
+		t.Fatalf("parse multi-edit docx failed: %v", err)
+	}
+	if !strings.Contains(parsed.Text, "twelve (12) months") || !strings.Contains(parsed.Text, "Singapore law") {
+		t.Errorf("expected both replacements in parsed text, got: %s", parsed.Text)
+	}
+	if strings.Contains(parsed.Text, "California law") || strings.Contains(parsed.Text, "one (1) month") {
+		t.Errorf("expected deleted spans to be excluded, got: %s", parsed.Text)
 	}
 }
 
@@ -133,7 +193,6 @@ func TestPDFRoundTrip_FinalizedAndRedlined(t *testing.T) {
 		t.Fatalf("exported PDF missing %%PDF-1.4 header")
 	}
 
-	// Parse our exported PDF back with the pure-Go PDF parser!
 	parsed, err := parser.ExtractText("Tenancy_Agreement.pdf", pdfBytes)
 	if err != nil {
 		t.Fatalf("parse exported pdf failed: %v", err)
@@ -146,21 +205,27 @@ func TestPDFRoundTrip_FinalizedAndRedlined(t *testing.T) {
 	}
 }
 
-func TestParser_CrashSafetyOnMalformedFiles(t *testing.T) {
+func TestParser_CrashSafetyOnMalformedAndEncryptedFiles(t *testing.T) {
 	cases := []struct {
-		name string
-		data []byte
+		name        string
+		data        []byte
+		expectMatch string
 	}{
-		{"corrupted.docx", []byte("not a zip archive at all")},
-		{"corrupted.pdf", []byte("%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\ngarbage\nendstream\nendobj")},
-		{"empty.txt", []byte{}},
-		{"scanned_image_only.pdf", []byte("%PDF-1.4\n1 0 obj\n<< /Subtype /Image >>\nstream\n010101\nendstream\nendobj")},
+		{"corrupted.docx", []byte("not a zip archive at all"), "invalid .docx"},
+		{"corrupted.pdf", []byte("%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\ngarbage\nendstream\nendobj"), "no readable text"},
+		{"encrypted.pdf", []byte("%PDF-1.4\n1 0 obj\n<< /Encrypt 2 0 R >>\nendobj"), "encrypted"},
+		{"empty.txt", []byte{}, "empty"},
+		{"scanned_image_only.pdf", []byte("%PDF-1.4\n1 0 obj\n<< /Subtype /Image >>\nstream\n010101\nendstream\nendobj"), "scanned image"},
 	}
 
 	for _, tc := range cases {
 		_, err := parser.ExtractText(tc.name, tc.data)
 		if err == nil {
 			t.Errorf("expected graceful error for %s, got nil", tc.name)
+			continue
+		}
+		if !strings.Contains(strings.ToLower(err.Error()), tc.expectMatch) {
+			t.Errorf("for %s expected error containing %q, got: %v", tc.name, tc.expectMatch, err)
 		}
 	}
 }

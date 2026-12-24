@@ -12,6 +12,12 @@ func ToMarkdown(pb playbook.Playbook, report playbook.AuditReport) string {
 	b.WriteString(fmt.Sprintf("# Playbook Contract Review: %s\n\n", report.PlaybookName))
 	b.WriteString(fmt.Sprintf("> **Disclaimer:** %s\n\n", pb.Disclaimer))
 	b.WriteString(fmt.Sprintf("- **Model Used:** %s\n", report.ModelUsed))
+	if report.PartyStance != "" {
+		b.WriteString(fmt.Sprintf("- **Party Stance:** %s\n", report.PartyStance))
+	}
+	if report.ChunkCount > 1 {
+		b.WriteString(fmt.Sprintf("- **Sections Audited:** %d chunks (~%d tokens)\n", report.ChunkCount, report.EstimatedTokens))
+	}
 	b.WriteString(fmt.Sprintf("- **Active Rules Evaluated:** %d\n", report.TotalRules))
 	b.WriteString(fmt.Sprintf("- **Flagged Clauses:** %d\n", report.FlaggedCount))
 	b.WriteString(fmt.Sprintf("- **Missing Clauses:** %d\n\n", report.MissingCount))

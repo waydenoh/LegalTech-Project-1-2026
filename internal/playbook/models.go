@@ -46,10 +46,13 @@ type Redline struct {
 }
 
 type AuditReport struct {
-	PlaybookName string         `json:"playbook_name"`
-	ModelUsed    string         `json:"model_used"`
-	TotalRules   int            `json:"total_rules"`
-	FlaggedCount int            `json:"flagged_count"`
-	MissingCount int            `json:"missing_count"`
-	Findings     []AuditFinding `json:"findings"`
+	PlaybookName    string         `json:"playbook_name"`
+	ModelUsed       string         `json:"model_used"`
+	PartyStance     string         `json:"party_stance,omitempty"`
+	ChunkCount      int            `json:"chunk_count,omitempty"`
+	EstimatedTokens int            `json:"estimated_tokens,omitempty"`
+	TotalRules      int            `json:"total_rules"`
+	FlaggedCount    int            `json:"flagged_count"`
+	MissingCount    int            `json:"missing_count"`
+	Findings        []AuditFinding `json:"findings"`
 }
